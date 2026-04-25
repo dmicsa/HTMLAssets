@@ -1,0 +1,969 @@
+
+// (c)2025 Dan Micsa
+
+// --- Palettes ---
+var allPalettes = {
+    "GoogleSheet": [14711667, 16643811, 6601611],
+    "GoogleSheet2": [14711667, 16777215, 6601611],
+    "RG": ["oklch(0.75 0.2 25)", 16643811, "oklch(0.75 0.2 143)"],
+    "RG2": ["oklch(0.75 0.2 25)", 16777215, "oklch(0.75 0.2 143)"],
+    "RB": ["oklch(0.75 0.2 25)", 16643811, "oklch(0.75 0.2 264)"],
+    "RB2": ["oklch(0.75 0.2 25)", 16777215, "oklch(0.75 0.2 264)"],
+    "RG_": ["oklch(0.55 0.2 25)", 0x151515, "oklch(0.55 0.2 143)"],
+    "RB_": ["oklch(0.55 0.2 25)", 0x151515, "oklch(0.55 0.2 264)"],
+    "HSL60_1": [16724787, 16777011, 3407667],
+    "HSL60_2": [13395558, 13421670, 6736998],
+    "Berlin": [14096668, 16616764, 16250871, 8369109, 2851770],
+    "BrBG": [5517317, 12550445, 16250871, 9487299, 15408],
+    "Bwr": [6750239, 16250871, 356784, 2188972, 340065],
+    "CoolWarm": [11797542, 16616764, 16250871, 8369109, 3886272],
+    "Managua": [9306450, 14579630, 16250871, 8372091, 17435],
+    "PRGn": [4194379, 12756431, 16250871, 8372091, 17435],
+    "PiYG": [9306450, 15840986, 16250871, 14282635, 5083681],
+    "PuOr": [8338184, 16627811, 16250871, 11709394, 1800247],
+    "RdBu": [6750239, 16551257, 16250871, 9551835, 340065],
+    "RdGy": [6750239, 16495801, 16250871, 14277081, 4210752],
+    "RdYlBu": [9186564, 16551257, 16777151, 9551835, 3225237],
+    "RdYlGn": [9186564, 16551257, 16777151, 10081684, 26679],
+    "Seismic": [6750239, 16250871, 356784, 2851770, 340065],
+    "Spectral": [10355010, 16625249, 16777151, 10934634, 3225237],
+    "Vanimo": [4456788, 3887755, 2199948, 6211938, 16639781]
+};
+
+var currentPaletteName = "GoogleSheet";
+var paletteColors = allPalettes[currentPaletteName];
+
+// --- Helpers ---
+// Parse OKLCH string like "oklch(0.5 0.2 25)" to RGB array
+function parseOKLCH(oklchStr) {
+    const match = oklchStr.match(/oklch\(([\d.]+)\s+([\d.]+)\s+([\d.]+)\)/);
+    if (!match) return null;
+    const L = parseFloat(match[1]);
+    const C = parseFloat(match[2]);
+    const h = parseFloat(match[3]) * Math.PI / 180; // Convert degrees to radians
+    return oklchToRGB(L, C, h);
+}
+
+function intToRGB(intColor) {
+    if (Array.isArray(intColor)) return `rgb(${intColor[0]}, ${intColor[1]}, ${intColor[2]})`;
+    if (typeof intColor === 'string' && intColor.startsWith('oklch')) {
+        const rgb = parseOKLCH(intColor);
+        return rgb ? `rgb(${rgb[0]}, ${rgb[1]}, ${rgb[2]})` : 'rgb(0, 0, 0)';
+    }
+    const r = (intColor >> 16) & 0xFF;
+    const g = (intColor >> 8) & 0xFF;
+    const b = intColor & 0xFF;
+    return `rgb(${r}, ${g}, ${b})`;
+}
+
+function getGradientStyle(paletteNameOrColors) {
+    let colors = paletteNameOrColors;
+    if (typeof paletteNameOrColors === 'string') {
+        colors = allPalettes[paletteNameOrColors];
+    }
+    if (!colors || !colors.length) return "#ccc";
+
+    const steps = colors.map((c, i) => {
+        const percent = (i / (colors.length - 1)) * 100;
+        return `${intToRGB(c)} ${percent}%`;
+    }).join(', ');
+    return `linear-gradient(to right, ${steps})`;
+}
+
+// RGB to OKLCH color space conversion
+// Based on Oklab color space (perceptually uniform)
+function rgbToOKLCH(r, g, b) {
+    // Normalize RGB to 0-1
+    r = r / 255;
+    g = g / 255;
+    b = b / 255;
+    
+    // Linear RGB (gamma correction)
+    const toLinear = (c) => c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+    r = toLinear(r);
+    g = toLinear(g);
+    b = toLinear(b);
+    
+    // Linear RGB to Oklab
+    const l = 0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b;
+    const m = 0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b;
+    const s = 0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b;
+    
+    const l_ = Math.cbrt(l);
+    const m_ = Math.cbrt(m);
+    const s_ = Math.cbrt(s);
+    
+    const L = 0.2104542553 * l_ + 0.7936177850 * m_ - 0.0040720468 * s_;
+    const a = 1.9779984951 * l_ - 2.4285922050 * m_ + 0.4505937099 * s_;
+    const b_ = 0.0259040371 * l_ + 0.7827717662 * m_ - 0.8086757660 * s_;
+    
+    // Convert to LCH (polar coordinates)
+    const C = Math.sqrt(a * a + b_ * b_);
+    const h = Math.atan2(b_, a);
+    
+    return {L, C, h};
+}
+
+// OKLCH to RGB conversion
+function oklchToRGB(L, C, h) {
+    // LCH to Lab
+    const a = C * Math.cos(h);
+    const b = C * Math.sin(h);
+    
+    // Oklab to Linear RGB
+    const l_ = L + 0.3963377774 * a + 0.2158037573 * b;
+    const m_ = L - 0.1055613458 * a - 0.0638541728 * b;
+    const s_ = L - 0.0894841775 * a - 1.2914855480 * b;
+    
+    const l = l_ * l_ * l_;
+    const m = m_ * m_ * m_;
+    const s = s_ * s_ * s_;
+    
+    let r = +4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s;
+    let g = -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s;
+    let b_ = -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s;
+    
+    // Linear RGB to sRGB (gamma correction)
+    const toSRGB = (c) => {
+        c = c <= 0.0031308 ? 12.92 * c : 1.055 * Math.pow(c, 1/2.4) - 0.055;
+        return Math.max(0, Math.min(1, c));
+    };
+    
+    r = Math.round(toSRGB(r) * 255);
+    g = Math.round(toSRGB(g) * 255);
+    b_ = Math.round(toSRGB(b_) * 255);
+    
+    return [r, g, b_];
+}
+
+// Standardized getColor for value/min/max
+// Returns CSS color string (rgb or rgba)
+// Interpolates in OKLCH space for perceptually uniform color blending
+function getPaletteColor(value, minVal = -1, maxVal = 1, reverse = false) {
+    if (value === null || isNaN(value)) return "transparent";
+
+    let t = 0;
+    if (maxVal !== minVal) {
+        t = (value - minVal) / (maxVal - minVal);
+    }
+    t = Math.max(0, Math.min(1, t));
+    
+    if (reverse) t = 1 - t;
+
+    const segmentCount = paletteColors.length - 1;
+    const scaledT = t * segmentCount;
+    const index = Math.floor(scaledT);
+    const frac = scaledT - index;
+
+    if (index >= segmentCount) {
+        return intToRGB(paletteColors[segmentCount]);
+    }
+
+    let c1 = paletteColors[index];
+    let c2 = paletteColors[index + 1];
+
+    // Handle OKLCH strings
+    if (typeof c1 === 'string' && c1.startsWith('oklch')) c1 = parseOKLCH(c1);
+    if (typeof c2 === 'string' && c2.startsWith('oklch')) c2 = parseOKLCH(c2);
+
+    if(!Array.isArray(c1)) c1 = [(c1 >> 16) & 0xFF, (c1 >> 8) & 0xFF, c1 & 0xFF];
+    if(!Array.isArray(c2)) c2 = [(c2 >> 16) & 0xFF, (c2 >> 8) & 0xFF, c2 & 0xFF];
+
+    // Convert to OKLCH
+    const oklch1 = rgbToOKLCH(c1[0], c1[1], c1[2]);
+    const oklch2 = rgbToOKLCH(c2[0], c2[1], c2[2]);
+
+    // Interpolate in OKLCH space
+    // Handle hue interpolation (circular, take shortest path)
+    let h1 = oklch1.h;
+    let h2 = oklch2.h;
+    let dh = h2 - h1;
+    if (dh > Math.PI) dh -= 2 * Math.PI;
+    if (dh < -Math.PI) dh += 2 * Math.PI;
+    
+    const L = oklch1.L + (oklch2.L - oklch1.L) * frac;
+    const C = oklch1.C + (oklch2.C - oklch1.C) * frac;
+    const h = h1 + dh * frac;
+
+    // Convert back to RGB
+    const [r, g, b] = oklchToRGB(L, C, h);
+
+    return `rgb(${r}, ${g}, ${b})`;
+}
+
+// Get contrasting foreground color (black/white) for a given background Int/RGB
+function getContrastColor(r, g, b) {
+    if (Array.isArray(r)) {
+        [r, g, b] = r;
+    }
+
+    const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+    return lum > 0.45 ? "black" : "white";
+}
+
+function getContrastColorForCss(color, fallback = "inherit") {
+    if (!color || color === "transparent") return fallback;
+
+    const match = String(color).match(/\d+/g);
+    if (!match || match.length < 3) return fallback;
+
+    return getContrastColor(
+        parseInt(match[0], 10),
+        parseInt(match[1], 10),
+        parseInt(match[2], 10),
+    );
+}
+
+function applyBackgroundWithContrast(element, color, fallback = "inherit") {
+    if (!element) return;
+
+    element.style.backgroundColor = color;
+    if (!color || color === "transparent") {
+        element.style.color = fallback;
+        return;
+    }
+
+    element.style.color = getContrastColorForCss(color, fallback);
+}
+
+function escapeHtml(value) {
+    return String(value ?? "")
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;")
+        .replaceAll('"', "&quot;")
+        .replaceAll("'", "&#39;");
+}
+
+function hashText(value) {
+    let hash = 0;
+    const text = String(value ?? "");
+    for (let i = 0; i < text.length; i++) {
+        hash = text.charCodeAt(i) + ((hash << 5) - hash);
+        hash |= 0;
+    }
+    return hash;
+}
+
+function isLightTheme() {
+    const className = (document.body && document.body.className) ? document.body.className : "";
+    return className.includes("light");
+}
+
+function getMetaChipColors(value, kind = "meta") {
+    const text = String(value ?? "").trim();
+    if (!text) {
+        return { fg: "inherit", bg: "transparent", border: "transparent" };
+    }
+
+    const seed = `${kind}:${text.toLowerCase()}`;
+    const hue = Math.abs(hashText(seed)) % 360;
+    const chroma = kind === "category" ? 0.10 : 0.07;
+    const lightTone = `oklch(0.92 ${chroma} ${hue})`;
+    const darkTone = `oklch(0.28 ${chroma} ${hue})`;
+    const borderTone = `oklch(${isLightTheme() ? "0.70" : "0.56"} ${chroma} ${hue})`;
+
+    if (isLightTheme()) {
+        return { fg: darkTone, bg: lightTone, border: borderTone };
+    }
+
+    return { fg: lightTone, bg: darkTone, border: borderTone };
+}
+
+function renderMetaChipHTML(value, kind = "meta") {
+    const text = String(value ?? "").trim();
+    if (!text) {
+        return "";
+    }
+
+    const colors = getMetaChipColors(text, kind);
+    return `<span class="meta-chip meta-chip-${kind}" style="color:${colors.fg}; background:${colors.bg}; border-color:${colors.border};">${escapeHtml(text)}</span>`;
+}
+
+function applyMetaChip(cell, kind, value) {
+    if (!cell) return;
+
+    const text = String(value ?? "").trim();
+    cell.classList.add("col-meta");
+    cell.setAttribute("data-meta-kind", kind || "meta");
+    cell.setAttribute("data-meta-value", text);
+    cell.setAttribute("data-val", text);
+    cell.innerHTML = renderMetaChipHTML(text, kind || "meta");
+}
+
+function refreshMetaChips(root = document) {
+    if (!root || typeof root.querySelectorAll !== "function") return;
+
+    root.querySelectorAll("[data-meta-kind]").forEach((cell) => {
+        const kind = cell.getAttribute("data-meta-kind") || "meta";
+        const value = cell.getAttribute("data-meta-value") || cell.getAttribute("data-val") || cell.textContent || "";
+        applyMetaChip(cell, kind, value);
+    });
+}
+
+var headerTooltipMap = {
+    "Ix": "Index",
+    "Universe Ix": "Universe Index",
+    "Raw Count": "Raw Component Count",
+    "Unique Count": "Unique Component Count",
+    "Compute Sec": "Compute Time in Seconds",
+    "Compute Min": "Compute Time in Minutes",
+    "LS SR": "Long-Short Sharpe Ratio",
+    "BH AR": "Buy-and-Hold Annual Return",
+    "LS AR": "Long-Short Annual Return",
+    "L AR": "Long Annual Return",
+    "S AR": "Short Annual Return",
+    "MaxDD": "Maximum Drawdown",
+    "Trades/Y": "Trades per Year",
+    "Win ratio": "Win Ratio",
+    "optimizationAttempts": "Optimization Attempts",
+    "SR5Y": "5-Year Sharpe Ratio",
+    "SR Exp": "Expected Sharpe Ratio",
+    "SD": "Standard Deviation",
+    "Timer SD": "Timer Standard Deviation",
+    "Timer": "Selected Timing Signal",
+    "Strength": "Signal Strength",
+    "BH": "Buy and Hold",
+    "1D": "1-Day Return",
+    "5D": "5-Day Return",
+    "1M AR": "1-Month Annual Return",
+    "3M AR": "3-Month Annual Return",
+    "1Y AR": "1-Year Annual Return",
+    "3Y AR": "3-Year Annual Return",
+    "5Y AR": "5-Year Annual Return",
+    "10Y AR": "10-Year Annual Return",
+    "AbsWeightSum": "Absolute Weight Sum",
+    "Avg Abs/Feature": "Average Absolute Weight per Feature",
+    "Share %": "Share of Total Absolute Weight",
+    "Mean Share %": "Mean Share of System Absolute Weight",
+    "Median Share %": "Median Share of System Absolute Weight",
+    "Mean AbsWeight": "Mean Absolute Weight Sum",
+    "Systems": "Systems Containing This Signal",
+    "Features": "Feature Count",
+    "Top AbsWeight": "Top Signal Absolute Weight",
+    "Top Features": "Top Signal Feature Count",
+    "Target Systems": "Systems Where This Signal Is Dominant"
+};
+
+function normalizeHeaderLabel(value) {
+    return String(value ?? "")
+        .replace(/[\u2191\u2193\u21C5\u25B2\u25BC]/g, "")
+        .replace(/\s+/g, " ")
+        .trim();
+}
+
+function getHeaderTooltip(header) {
+    if (!header) return "";
+
+    const explicit = normalizeHeaderLabel(header.getAttribute("data-full-name") || header.getAttribute("title") || "");
+    if (explicit) return explicit;
+
+    const label = normalizeHeaderLabel(header.textContent);
+    const universeMatch = label.match(/^U(\d+)$/);
+    if (universeMatch) {
+        return `Universe ${universeMatch[1]}`;
+    }
+
+    return headerTooltipMap[label] || label;
+}
+
+function applyHeaderTooltips(root = document) {
+    if (!root || typeof root.querySelectorAll !== "function") return;
+
+    root.querySelectorAll("th").forEach((header) => {
+        const tooltip = getHeaderTooltip(header);
+        if (tooltip) {
+            header.setAttribute("title", tooltip);
+        }
+    });
+}
+
+function ensureHeaderTooltipObserver() {
+    if (window.__msHeaderTooltipObserver || !document.body || typeof MutationObserver === "undefined") return;
+
+    let queued = false;
+    const refresh = () => {
+        queued = false;
+        applyHeaderTooltips(document);
+    };
+
+    const observer = new MutationObserver(() => {
+        if (queued) return;
+        queued = true;
+        queueMicrotask(refresh);
+    });
+
+    observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+    window.__msHeaderTooltipObserver = observer;
+}
+
+// --- UI Logic ---
+function initDropdown() {
+    const menu = document.getElementById('palette-menu');
+    const label = document.getElementById('palette-btn-label');
+    const nameSpan = document.getElementById('current-palette-name');
+
+    if (!menu || !label || !nameSpan) return;
+
+    menu.innerHTML = '';
+    
+    // Update button
+    label.style.background = getGradientStyle(paletteColors);
+    nameSpan.textContent = currentPaletteName;
+
+    for (const [name, colors] of Object.entries(allPalettes)) {
+        const item = document.createElement('div');
+        item.className = 'palette-item';
+        if (name === currentPaletteName) item.classList.add('selected');
+        
+        const text = document.createElement('span');
+        text.textContent = name;
+        
+        const preview = document.createElement('div');
+        preview.className = 'palette-preview';
+        preview.style.background = getGradientStyle(colors);
+        
+        item.appendChild(text);
+        item.appendChild(preview);
+        
+        item.onclick = () => {
+            const toggle = document.getElementById('palette-toggle');
+            if(toggle) toggle.checked = false; 
+            setPalette(name);
+        };
+        menu.appendChild(item);
+    }
+
+    ensurePaletteDismissHandler();
+}
+
+function ensurePaletteDismissHandler() {
+    if (window.__msPaletteDismissHandlerBound || typeof document === "undefined") return;
+
+    document.addEventListener("click", (event) => {
+        const dropdown = document.querySelector(".palette-dropdown");
+        if (dropdown && !dropdown.contains(event.target)) {
+            const toggle = document.getElementById("palette-toggle");
+            if (toggle) toggle.checked = false;
+        }
+    });
+
+    window.__msPaletteDismissHandlerBound = true;
+}
+
+function setPalette(name) {
+    currentPaletteName = name;
+    paletteColors = allPalettes[name];
+    try { localStorage.setItem('ms_palette', name); } catch(e) {}
+    
+    initDropdown(); 
+    if (typeof window.onPaletteChange === 'function') window.onPaletteChange();
+    else if (typeof window.onThemeChange === 'function') window.onThemeChange();
+    else if (typeof renderTable === 'function') renderTable();
+    else refreshMetaChips(document);
+}
+
+function ensureThemeOptions(themeSelect) {
+    if (!themeSelect) return;
+
+    const themeGroups = [
+        {
+            label: 'Light Themes',
+            options: [
+                { value: 'light', label: 'Light' },
+                { value: 'solarized-light', label: 'Solarized Light' },
+                { value: 'kiwi-light', label: 'Kiwi Light' },
+                { value: 'sage-sea', label: 'Sage Sea' },
+                { value: 'mint-haze', label: 'Mint Haze' },
+                { value: 'rose-linen', label: 'Rose Linen' },
+                { value: 'petal-blush', label: 'Petal Blush' },
+                { value: 'warm-sand', label: 'Warm Sand' },
+            ]
+        },
+        {
+            label: 'Dark Themes',
+            options: [
+                { value: 'dark', label: 'Dark' },
+                { value: 'kiwi-dark', label: 'Kiwi Dark' },
+                { value: 'oil', label: 'Oil' },
+                { value: 'rust-brown', label: 'Rust Brown' },
+                { value: 'sage-sea-dark', label: 'Sage Sea Dark' },
+                { value: 'mint-haze-dark', label: 'Mint Haze Dark' },
+                { value: 'rose-linen-dark', label: 'Rose Linen Dark' },
+                { value: 'petal-blush-dark', label: 'Petal Blush Dark' },
+                { value: 'warm-sand-dark', label: 'Warm Sand Dark' },
+            ]
+        }
+    ];
+
+    const selectedValue = themeSelect.value;
+    themeSelect.innerHTML = '';
+
+    themeGroups.forEach((groupDef) => {
+        const group = document.createElement('optgroup');
+        group.label = groupDef.label;
+
+        groupDef.options.forEach((t) => {
+            const opt = document.createElement('option');
+            opt.value = t.value;
+            opt.textContent = t.label;
+            group.appendChild(opt);
+        });
+
+        themeSelect.appendChild(group);
+    });
+
+    const allValues = themeGroups.flatMap((group) => group.options.map((t) => t.value));
+    themeSelect.value = allValues.includes(selectedValue) ? selectedValue : (allValues.includes('solarized-light') ? 'solarized-light' : allValues[0]);
+}
+
+function setTheme(theme) {
+    try {
+        document.body.className = theme;
+        localStorage.setItem('ms_theme', theme);
+        localStorage.setItem('masterSummaryTheme', theme); // legacy support
+        if (typeof window.onThemeChange === 'function') window.onThemeChange();
+        else if (typeof renderTable === 'function') renderTable();
+        else refreshMetaChips(document);
+    } catch(e) {}
+}
+
+function initStandard() {
+    // 1. Theme
+    const savedTheme = localStorage.getItem('masterSummaryTheme') || localStorage.getItem('ms_theme') || 'solarized-light';
+    const themeSelect = document.getElementById('themeSelect');
+    if(themeSelect) {
+        ensureThemeOptions(themeSelect);
+        themeSelect.value = savedTheme;
+    }
+    setTheme(savedTheme);
+
+    // 2. Palette
+    const savedPalette = localStorage.getItem('ms_palette');
+    if (savedPalette && allPalettes[savedPalette]) {
+        currentPaletteName = savedPalette;
+        paletteColors = allPalettes[savedPalette];
+    }
+    
+    
+    // 3. Dropdown
+    initDropdown();
+    refreshMetaChips(document);
+    applyHeaderTooltips(document);
+    ensureHeaderTooltipObserver();
+    applyStandardTableChrome();
+    applyAllTableAggregates();
+    
+    // NOTE: initDragToScroll() must be called separately AFTER dynamic content is rendered
+}
+
+// --- Drag to Scroll --- DISABLED FOR NOW ---
+// TODO: Revisit middle-mouse button panning implementation
+// Issues: Sticky column borders, visual glitches during scroll
+/*
+function initDragToScroll() {
+    const targets = document.querySelectorAll('.table-wrapper, #table-container, .card');
+
+    targets.forEach(container => {
+        let isDown = false;
+        let startX, startY;
+        let scrollLeft, scrollTop;
+
+        container.addEventListener('mousedown', (e) => {
+            // Only allow Middle Mouse Button (1) for panning
+            if (e.button !== 1) return;
+            
+            e.preventDefault(); 
+            e.stopPropagation();
+            
+            isDown = true;
+            document.body.style.cursor = 'grabbing';
+            startX = e.clientX;
+            startY = e.clientY;
+            scrollLeft = container.scrollLeft;
+            scrollTop = container.scrollTop;
+        });
+
+        container.addEventListener('mouseleave', () => {
+            isDown = false;
+            document.body.style.cursor = '';
+        });
+
+        container.addEventListener('mouseup', () => {
+            isDown = false;
+            document.body.style.cursor = '';
+        });
+
+        container.addEventListener('mousemove', (e) => {
+            if (!isDown) return;
+            e.preventDefault();
+            e.stopPropagation();
+            
+            const x = e.clientX;
+            const y = e.clientY;
+            const walkX = (startX - x) * 2;
+            const walkY = (startY - y) * 2;
+            container.scrollLeft = scrollLeft + walkX;
+            container.scrollTop = scrollTop + walkY;
+        });
+    });
+}
+*/
+// --- End Drag to Scroll ---
+
+function updateTableColors() {
+    const table = document.getElementById('summaryTable');
+    if (!table) return;
+
+    // Fields that have palettes
+    // LS AR, BH AR, Win ratio, SD, MaxDD
+    const fields = [
+        { name: 'LS AR', min: 0.1, max: 0.3 },
+        { name: 'BH AR', min: 0.1, max: 0.3 },
+        { name: 'L AR', min: 0.1, max: 0.3 },
+        { name: 'S AR', min: 0.1, max: 0.3 },
+        { name: 'LS SR', min: 1.0, max: 3.0 },
+        { name: 'SR', min: 1.0, max: 3.0 },
+        { name: 'Win ratio', min: 0.4, max: 0.7 },
+        { name: 'SD', min: 0.1, max: 0.3, reverse: true },
+        { name: 'MaxDD', min: 0.1, max: 0.3, reverse: true } // Abs value handled in loop
+    ];
+
+    fields.forEach(f => {
+        const rows = table.querySelectorAll('tbody tr');
+        rows.forEach(row => {
+            Array.from(row.children).forEach(cell => {
+                let match = false;
+                // Use data-field attribute - Sum.cpp generates explicit data-field="Name"
+                const fieldAttr = cell.getAttribute('data-field');
+                if (fieldAttr === f.name) match = true;
+                // Fallback to class search if needed (though Sum.cpp doesn't generate space-separated classes correctly for these)
+                else if (cell.className.indexOf('col-' + f.name) >= 0) match = true;
+
+                if (match) {
+                    const val = parseFloat(cell.getAttribute('data-val'));
+                    if (!isNaN(val)) {
+                        // Clamp value to min/max range for consistent coloring
+                        let clampedVal = Math.max(f.min, Math.min(f.max, Math.abs(val)));
+                        
+                        const rgb = getPaletteColor(clampedVal, f.min, f.max, f.reverse);
+                        applyBackgroundWithContrast(cell, rgb);
+                    }
+                }
+            });
+        });
+    });
+}
+
+// --- Table Copy ---
+function copyTableToClipboard(button) {
+    const explicitTableId = button ? button.getAttribute('data-table-id') : '';
+    let table = explicitTableId ? document.getElementById(explicitTableId) : null;
+
+    if (!table) {
+        const tableContainer = button.closest('.card') || button.closest('.table-shell') || button.closest('.table-wrapper') || button.parentElement;
+        table = tableContainer ? tableContainer.querySelector('table') : null;
+    }
+
+    if (!table) return;
+
+    const defaultIcon = getCopyButtonIconMarkup();
+    const successIcon = getCopySuccessIconMarkup();
+    
+    let text = [];
+    const rows = table.querySelectorAll('tr');
+    rows.forEach(row => {
+        let rowText = [];
+        row.querySelectorAll('th, td').forEach(cell => {
+            let val = cell.innerText.trim();
+            // Optional: fallback to data-val or data-metric if innerText is missing
+            if(!val && cell.hasAttribute('data-metric')) {
+                val = cell.getAttribute('data-metric');
+            } else if (!val && cell.hasAttribute('data-val')) {
+                val = cell.getAttribute('data-val');
+            }
+            rowText.push(val);
+        });
+        text.push(rowText.join('\t'));
+    });
+    
+    navigator.clipboard.writeText(text.join('\n')).then(() => {
+        button.innerHTML = successIcon;
+        button.style.color = '#10b981';
+        setTimeout(() => {
+            button.innerHTML = defaultIcon;
+            button.style.color = '';
+        }, 1200);
+        }).catch(() => {});
+
+    ensurePaletteDismissHandler();
+}
+
+function getCopyButtonIconMarkup() {
+    return '<svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="10" height="10" rx="2"></rect><path d="M5 15V7a2 2 0 0 1 2-2h8"></path></svg>';
+}
+
+function getCopySuccessIconMarkup() {
+    return '<svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.2 4.2L19 7.5"></path></svg>';
+}
+
+function humanizeTableName(value) {
+    const raw = String(value || '').trim();
+    if (!raw) return '';
+    const withoutTableSuffix = raw.replace(/Table$/i, '');
+    const withSpaces = withoutTableSuffix
+        .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+        .replace(/[_-]+/g, ' ')
+        .trim();
+    if (!withSpaces) return '';
+    return withSpaces.charAt(0).toUpperCase() + withSpaces.slice(1);
+}
+
+function inferTableTitle(table) {
+    const explicit = (table.getAttribute('data-title') || table.getAttribute('aria-label') || '').trim();
+    if (explicit) return explicit;
+
+    let node = table.previousElementSibling;
+    while (node) {
+        if (/^H[1-6]$/.test(node.tagName || '')) {
+            const text = (node.textContent || '').trim();
+            if (text) return text;
+        }
+        node = node.previousElementSibling;
+    }
+
+    const pageTitle = document.querySelector('h1');
+    if (pageTitle) {
+        const text = (pageTitle.textContent || '').trim();
+        if (text && document.querySelectorAll('table').length === 1) return text;
+    }
+
+    const inferred = humanizeTableName(table.id);
+    if (inferred) return inferred;
+
+    if (table.id && table.id.trim()) return table.id.trim();
+    return 'Table';
+}
+
+function inferTableDescription(table) {
+    return (table.getAttribute('data-description') || '').trim();
+}
+
+function ensureTableChrome(root = document) {
+    if (!root || typeof root.querySelectorAll !== 'function') return;
+
+    if (typeof window.__msTableCounter !== 'number') window.__msTableCounter = 0;
+
+    root.querySelectorAll('table').forEach((table) => {
+        if (table.getAttribute('data-no-table-chrome') === '1') return;
+
+        if (!table.id) {
+            window.__msTableCounter += 1;
+            table.id = `ms-table-${window.__msTableCounter}`;
+        }
+
+        let bar = table.previousElementSibling;
+        if (!bar || !bar.classList || !bar.classList.contains('ms-table-titlebar')) {
+            bar = document.createElement('div');
+            bar.className = 'ms-table-titlebar';
+            bar.style.display = 'flex';
+            bar.style.alignItems = 'center';
+            bar.style.gap = '10px';
+            bar.style.padding = '8px';
+            bar.style.background = 'var(--accent, var(--header-bg, #2563eb))';
+            bar.style.color = 'var(--accent-fg, var(--fg-color, #ffffff))';
+            bar.style.borderRadius = '12px';
+            bar.style.marginTop = '8px';
+            bar.style.marginBottom = '8px';
+            bar.style.boxShadow = '0 4px 12px rgba(0, 0, 0, 0.08)';
+
+            const copyBtn = document.createElement('button');
+            copyBtn.type = 'button';
+            copyBtn.className = 'control-btn ms-table-copy-btn';
+            copyBtn.style.background = 'color-mix(in srgb, var(--accent-fg, #ffffff) 12%, transparent)';
+            copyBtn.style.border = '1px solid color-mix(in srgb, var(--accent-fg, #ffffff) 45%, transparent)';
+            copyBtn.style.color = 'inherit';
+            copyBtn.style.padding = '4px 8px';
+            copyBtn.style.flexShrink = '0';
+            copyBtn.style.display = 'inline-flex';
+            copyBtn.style.alignItems = 'center';
+            copyBtn.style.justifyContent = 'center';
+            copyBtn.innerHTML = getCopyButtonIconMarkup();
+            copyBtn.setAttribute('aria-label', 'Copy table');
+            copyBtn.setAttribute('title', 'Copy table');
+            copyBtn.onclick = function () { copyTableToClipboard(copyBtn); };
+
+            const title = document.createElement('div');
+            title.className = 'ms-table-title';
+            title.style.fontWeight = '400';
+            title.style.letterSpacing = '0.01em';
+
+            bar.appendChild(copyBtn);
+            bar.appendChild(title);
+            table.parentElement.insertBefore(bar, table);
+        }
+
+        const titleNode = bar.querySelector('.ms-table-title');
+        if (titleNode) {
+            const title = inferTableTitle(table);
+            const description = inferTableDescription(table);
+            titleNode.textContent = '';
+
+            const label = document.createElement('span');
+            label.textContent = title;
+            label.style.fontWeight = '700';
+            titleNode.appendChild(label);
+
+            if (description) {
+                const detail = document.createElement('em');
+                detail.textContent = ` - ${description}`;
+                detail.style.fontWeight = '400';
+                detail.style.fontStyle = 'italic';
+                detail.style.opacity = '0.9';
+                detail.style.marginLeft = '0.35em';
+                titleNode.appendChild(detail);
+            }
+        }
+
+        const button = bar.querySelector('.ms-table-copy-btn');
+        if (button) button.setAttribute('data-table-id', table.id);
+    });
+}
+
+// --- Table Aggregate Footer ---
+
+// Detect the display format of a column by sampling body cells
+function detectColDisplayFormat(bodyCells) {
+    for (const cell of bodyCells) {
+        const text = (cell.textContent || '').trim();
+        if (!text || text === '-') continue;
+        if (text.endsWith('%')) return 'pct';
+        if (/^-?\d+$/.test(text)) return 'int';
+        if (/^-?\d+\.\d+$/.test(text)) return 'dec';
+    }
+    return 'dec';
+}
+
+// Format an aggregate value using the detected column format
+function formatAggregateValue(val, fmt) {
+    if (val === null || !Number.isFinite(val)) return '';
+    switch (fmt) {
+        case 'pct': return val.toFixed(1) + '%';
+        case 'int': return Math.round(val).toString();
+        default:    return val.toFixed(2);
+    }
+}
+
+function addTableAggregates(table) {
+    if (!table || !table.tHead || !table.tBodies.length) return;
+    const oldFoot = table.tFoot;
+    if (oldFoot) oldFoot.remove();
+
+    const tbody = table.tBodies[0];
+    const rows = Array.from(tbody.rows);
+    if (!rows.length) return;
+
+    const numCols = rows[0].cells.length;
+
+    const colNums = [];
+    const colCells = [];
+    for (let c = 0; c < numCols; c++) {
+        const nums = [];
+        const cells = [];
+        rows.forEach(row => {
+            const cell = row.cells[c];
+            if (!cell) return;
+            cells.push(cell);
+            const raw = cell.getAttribute('data-metric') ?? cell.getAttribute('data-val') ?? cell.textContent.trim();
+            const n = parseFloat(raw);
+            if (Number.isFinite(n)) nums.push(n);
+        });
+        colNums.push(nums);
+        colCells.push(cells);
+    }
+
+    if (!colNums.some(nums => nums.length > 0)) return;
+
+    const colFormats = colCells.map(cells => detectColDisplayFormat(cells));
+
+    function median(arr) {
+        if (!arr.length) return null;
+        const s = [...arr].sort((a, b) => a - b);
+        const mid = Math.floor(s.length / 2);
+        return s.length % 2 === 0 ? (s[mid - 1] + s[mid]) / 2 : s[mid];
+    }
+
+    const aggregates = [
+        { label: 'Average', fn: nums => nums.length ? nums.reduce((a, b) => a + b, 0) / nums.length : null },
+        { label: 'Median',  fn: nums => median(nums) },
+    ];
+
+    const tfoot = table.createTFoot();
+
+    aggregates.forEach(agg => {
+        const tr = tfoot.insertRow();
+        tr.setAttribute('data-aggregate', agg.label);
+
+        for (let c = 0; c < numCols; c++) {
+            const td = tr.insertCell();
+            const nums = colNums[c];
+            const headerCell = table.tHead.rows[0].cells[c];
+            const isText = headerCell && headerCell.classList.contains('col-text');
+            const fmt = colFormats[c];
+
+            if (c === 0) {
+                td.textContent = agg.label;
+                td.classList.add('col-text');
+            } else if (isText || nums.length === 0) {
+                td.textContent = '';
+            } else {
+                const val = agg.fn(nums);
+                if (val !== null) {
+                    td.textContent = formatAggregateValue(val, fmt);
+                    td.setAttribute('data-metric', val);
+                    td.setAttribute('data-col-format', fmt);
+                }
+            }
+        }
+    });
+}
+
+// Re-format tfoot when the % toggle changes body cell display format
+function refreshAggregateFormatting(table) {
+    if (!table || !table.tFoot || !table.tBodies.length) return;
+    const tbody = table.tBodies[0];
+    const rows = Array.from(tbody.rows);
+    if (!rows.length) return;
+    const numCols = rows[0].cells.length;
+
+    const newFormats = [];
+    for (let c = 0; c < numCols; c++) {
+        const cells = rows.map(r => r.cells[c]).filter(Boolean);
+        newFormats.push(detectColDisplayFormat(cells));
+    }
+
+    Array.from(table.tFoot.rows).forEach(row => {
+        if (row.getAttribute('data-aggregate') === null) return;
+        for (let c = 1; c < numCols; c++) {
+            const td = row.cells[c];
+            if (!td || !td.hasAttribute('data-metric')) continue;
+            const val = parseFloat(td.getAttribute('data-metric'));
+            if (!Number.isFinite(val)) continue;
+            td.textContent = formatAggregateValue(val, newFormats[c]);
+            td.setAttribute('data-col-format', newFormats[c]);
+        }
+    });
+}
+
+function applyAllTableAggregates() {
+    document.querySelectorAll('.grid-table').forEach(t => addTableAggregates(t));
+}
+
+function applyStandardTableChrome() {
+    ensureTableChrome(document);
+}
+
+// Call after the % toggle fires to re-format all aggregate footers
+function refreshAllAggregateFormatting() {
+    document.querySelectorAll('.grid-table').forEach(t => refreshAggregateFormatting(t));
+}
