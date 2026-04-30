@@ -854,6 +854,24 @@ function formatAggregateValue(val, fmt) {
     }
 }
 
+// Parse a numeric string strictly; rejects mixed text like ticker names.
+function parseStrictNumber(raw) {
+    if (raw === null || raw === undefined) return null;
+    let text = String(raw).trim();
+    if (!text || text.toLowerCase() === 'null' || text.toLowerCase() === 'nan') return null;
+
+    text = text.replace(/,/g, '');
+    const pctMatch = text.match(/^(-?(?:\d+\.\d+|\d+|\.\d+))%$/);
+    if (pctMatch) {
+        const n = Number(pctMatch[1]);
+        return Number.isFinite(n) ? n / 100 : null;
+    }
+
+    if (!/^-?(?:\d+\.\d+|\d+|\.\d+)$/.test(text)) return null;
+    const n = Number(text);
+    return Number.isFinite(n) ? n : null;
+}
+
 function addTableAggregates(table) {
     if (!table || !table.tHead || !table.tBodies.length) return;
     const oldFoot = table.tFoot;
@@ -864,21 +882,31 @@ function addTableAggregates(table) {
     if (!rows.length) return;
 
     const numCols = rows[0].cells.length;
+    const headerCells = Array.from(table.tHead.rows[0].cells);
+
+    const firstHeaderText = (headerCells[0]?.textContent || '').trim().toLowerCase();
+    const firstColIsIndex = firstHeaderText === 'ix' || firstHeaderText === 'index';
+    const labelColIndex = firstColIsIndex && numCols > 1 ? 1 : 0;
 
     const colNums = [];
     const colCells = [];
     for (let c = 0; c < numCols; c++) {
         const nums = [];
         const cells = [];
+        let allRowsNumeric = true;
         rows.forEach(row => {
             const cell = row.cells[c];
             if (!cell) return;
             cells.push(cell);
             const raw = cell.getAttribute('data-metric') ?? cell.getAttribute('data-val') ?? cell.textContent.trim();
-            const n = parseFloat(raw);
-            if (Number.isFinite(n)) nums.push(n);
+            const n = parseStrictNumber(raw);
+            if (n === null) {
+                allRowsNumeric = false;
+                return;
+            }
+            nums.push(n);
         });
-        colNums.push(nums);
+        colNums.push(allRowsNumeric ? nums : []);
         colCells.push(cells);
     }
 
@@ -907,13 +935,15 @@ function addTableAggregates(table) {
         for (let c = 0; c < numCols; c++) {
             const td = tr.insertCell();
             const nums = colNums[c];
-            const headerCell = table.tHead.rows[0].cells[c];
+            const headerCell = headerCells[c];
             const isText = headerCell && headerCell.classList.contains('col-text');
             const fmt = colFormats[c];
 
-            if (c === 0) {
+            if (c === labelColIndex) {
                 td.textContent = agg.label;
                 td.classList.add('col-text');
+            } else if (firstColIsIndex && c === 0) {
+                td.textContent = '';
             } else if (isText || nums.length === 0) {
                 td.textContent = '';
             } else {
