@@ -570,6 +570,7 @@ function initStandard() {
     ensureHeaderTooltipObserver();
     applyStandardTableChrome();
     applyAllTableAggregates();
+    ensureAggregateFormattingObserver();
     
     // NOTE: initDragToScroll() must be called separately AFTER dynamic content is rendered
 }
@@ -856,8 +857,8 @@ function detectColDisplayFormat(bodyCells) {
         const text = (cell.textContent || '').trim();
         if (!text || text === '-') continue;
         if (text.endsWith('%')) return 'pct';
-        if (/^-?\d+$/.test(text)) return 'int';
-        if (/^-?\d+\.\d+$/.test(text)) return 'dec';
+        if (/^[+-]?\d+$/.test(text)) return 'int';
+        if (/^[+-]?\d+\.\d+$/.test(text)) return 'dec';
     }
     return 'dec';
 }
@@ -866,7 +867,7 @@ function detectColDisplayFormat(bodyCells) {
 function formatAggregateValue(val, fmt) {
     if (val === null || !Number.isFinite(val)) return '';
     switch (fmt) {
-        case 'pct': return val.toFixed(1) + '%';
+        case 'pct': return (val * 100).toFixed(1) + '%';
         case 'int': return Math.round(val).toString();
         default:    return val.toFixed(2);
     }
@@ -1225,7 +1226,35 @@ function applyStandardTableChrome() {
 }
 
 // Call after the % toggle fires to re-format all aggregate footers
-// deno-lint-ignore no-unused-vars
 function refreshAllAggregateFormatting() {
     document.querySelectorAll('.grid-table').forEach(t => refreshAggregateFormatting(t));
+}
+
+function ensureAggregateFormattingObserver() {
+    if (globalThis.__msAggregateFormattingObserver || !document.body || typeof MutationObserver === 'undefined') return;
+
+    let queued = false;
+    const observer = new MutationObserver(mutations => {
+        for (const mutation of mutations) {
+            let node = mutation.target;
+            if (node && node.nodeType === 3) node = node.parentNode;
+            if (!node || typeof node.closest !== 'function') continue;
+            const tbody = node.closest('tbody');
+            if (tbody && tbody.closest('table.grid-table')) {
+                if (!queued) {
+                    queued = true;
+                    const run = () => {
+                        queued = false;
+                        refreshAllAggregateFormatting();
+                    };
+                    if (typeof queueMicrotask === 'function') queueMicrotask(run);
+                    else Promise.resolve().then(run);
+                }
+                return;
+            }
+        }
+    });
+
+    observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+    globalThis.__msAggregateFormattingObserver = observer;
 }
