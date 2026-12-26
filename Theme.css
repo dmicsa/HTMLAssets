@@ -211,9 +211,9 @@ body.rust-brown {
 }
 
 .col-name, .grid-table td.col-name, .grid-table th.col-name {
-  width: 300px !important;
-  min-width: 300px !important;
-  max-width: 300px !important;
+  width: 375px !important;
+  min-width: 375px !important;
+  max-width: 375px !important;
   text-align: left !important;
   white-space: nowrap !important; /* Enforce single line */
   overflow: hidden !important;
