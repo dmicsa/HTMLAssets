@@ -211,9 +211,9 @@ body.rust-brown {
 }
 
 .col-name, .grid-table td.col-name, .grid-table th.col-name {
-  width: 240px !important;
-  min-width: 240px !important;
-  max-width: 240px !important;
+  width: 300px !important;
+  min-width: 300px !important;
+  max-width: 300px !important;
   text-align: left !important;
   white-space: nowrap !important; /* Enforce single line */
   overflow: hidden !important;
@@ -221,9 +221,9 @@ body.rust-brown {
 }
 
 .col-meta, .grid-table td.col-meta, .grid-table th.col-meta {
-  width: 165px !important;
-  min-width: 165px !important;
-  max-width: 165px !important;
+  width: 206px !important;
+  min-width: 206px !important;
+  max-width: 206px !important;
   text-align: left !important;
   white-space: nowrap !important;
   overflow: hidden !important;
