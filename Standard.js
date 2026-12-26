@@ -139,7 +139,15 @@ function oklchToRGB(L, C, h) {
 // Standardized getColor for value/min/max
 // Returns CSS color string (rgb or rgba)
 // Interpolates in OKLCH space for perceptually uniform color blending
+let lastPaletteCall = null;
+
 function getPaletteColor(value, minVal = -1, maxVal = 1, reverse = false) {
+    const color = getPaletteColorRaw(value, minVal, maxVal, reverse);
+    lastPaletteCall = { color, minVal, maxVal, reverse };
+    return color;
+}
+
+function getPaletteColorRaw(value, minVal = -1, maxVal = 1, reverse = false) {
     if (value === null || isNaN(value)) return "transparent";
 
     let t = 0;
@@ -218,6 +226,11 @@ function applyBackgroundWithContrast(element, color, fallback = "inherit") {
     if (!element) return;
 
     element.style.backgroundColor = color;
+    if (element.dataset && color && color !== "transparent" && lastPaletteCall && lastPaletteCall.color === color) {
+        element.dataset.paletteMin = String(lastPaletteCall.minVal);
+        element.dataset.paletteMax = String(lastPaletteCall.maxVal);
+        element.dataset.paletteReverse = lastPaletteCall.reverse ? "1" : "0";
+    }
     if (!color || color === "transparent") {
         element.style.color = fallback;
         refreshAggregateFooterPaletteIfBodyCell(element);
@@ -968,14 +981,16 @@ function addTableAggregates(table) {
 }
 
 function syncAggregateFooterStickyHeight(table) {
-    if (!table || !table.tFoot || table.tFoot.rows.length < 2) {
-        if (table) table.style.removeProperty('--ms-tfoot-row-height');
-        return;
-    }
-    const lastRow = table.tFoot.rows[table.tFoot.rows.length - 1];
-    const height = lastRow.getBoundingClientRect().height;
-    if (height > 0) {
-        table.style.setProperty('--ms-tfoot-row-height', `${height}px`);
+    if (!table || !table.tFoot) return;
+    const rows = Array.from(table.tFoot.rows);
+    let offset = 0;
+    for (let i = rows.length - 1; i >= 0; i--) {
+        const row = rows[i];
+        const height = row.getBoundingClientRect().height;
+        for (const cell of row.cells) {
+            cell.style.bottom = `${Math.max(0, offset)}px`;
+        }
+        offset += height - 1;
     }
 }
 
@@ -985,6 +1000,7 @@ function watchAggregateFooterTable(table) {
         globalThis.__msFooterResizeObserver = new ResizeObserver(entries => {
             for (const entry of entries) {
                 syncAggregateFooterStickyHeight(entry.target);
+                colorAggregateFooterRows(entry.target);
             }
         });
     }
@@ -1099,6 +1115,9 @@ function colorAggregateFooterRows(table) {
         const values = [];
         const ts = [];
         let numericCells = 0;
+        let taggedCells = 0;
+        let exactSpec = null;
+        let exactSpecMismatch = false;
         for (const row of bodyRows) {
             const cell = row.cells[c];
             if (!cell) continue;
@@ -1106,6 +1125,21 @@ function colorAggregateFooterRows(table) {
             const value = parseStrictNumber(raw);
             if (value === null) continue;
             numericCells += 1;
+            const data = cell.dataset || {};
+            if (data.paletteMin !== undefined && data.paletteMax !== undefined) {
+                const spec = {
+                    min: Number(data.paletteMin),
+                    max: Number(data.paletteMax),
+                    reverse: data.paletteReverse === "1",
+                };
+                if (Number.isFinite(spec.min) && Number.isFinite(spec.max)) {
+                    taggedCells += 1;
+                    if (!exactSpec) exactSpec = spec;
+                    else if (spec.min !== exactSpec.min || spec.max !== exactSpec.max || spec.reverse !== exactSpec.reverse) {
+                        exactSpecMismatch = true;
+                    }
+                }
+            }
             const bg = getComputedStyle(cell).backgroundColor;
             const rgb = parseRgbColor(bg);
             if (!rgb || rgb.a === 0) continue;
@@ -1115,14 +1149,19 @@ function colorAggregateFooterRows(table) {
                 ts.push(inverted.t);
             }
         }
-        if (!values.length || values.length < numericCells * 0.5) continue;
-        const predict = buildColumnPaletteModel(values, ts);
+        if (taggedCells > 0 && exactSpecMismatch) continue;
+        const useExact = taggedCells > 0 && exactSpec !== null;
+        if (!useExact && (!values.length || values.length < numericCells * 0.5)) continue;
+        const predict = useExact ? null : buildColumnPaletteModel(values, ts);
         for (const footRow of Array.from(table.tFoot.rows)) {
             const cell = footRow.cells[c];
             if (!cell) continue;
-            const metric = parseFloat(cell.getAttribute('data-metric'));
+            const metricAttr = cell.getAttribute('data-metric');
+            const metric = metricAttr !== null ? parseFloat(metricAttr) : parseStrictNumber(cell.textContent.trim());
             if (!Number.isFinite(metric)) continue;
-            const color = getPaletteColor(predict(metric), 0, 1, false);
+            const color = useExact
+                ? getPaletteColor(metric, exactSpec.min, exactSpec.max, exactSpec.reverse)
+                : getPaletteColor(predict(metric), 0, 1, false);
             applyBackgroundWithContrast(cell, color);
         }
     }
