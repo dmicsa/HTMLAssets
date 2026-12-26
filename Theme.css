@@ -147,14 +147,14 @@ body.oil {
 }
 
 body.rust-brown {
-  --bg-color: #2b1f1a;
-  --fg-color: #e8ddd6;
-  --table-bg: #3e2d26;
-  --header-bg: #523b32;
-  --border-color: #795548;
+  --bg-color: #1f1815;
+  --fg-color: #baa395;
+  --table-bg: #2c231f;
+  --header-bg: #3b2e29;
+  --border-color: #56423b;
   --hover-bg: color-mix(in srgb, var(--bg-color) 80%, white 20%);
-  --highlight-color: #523b32;
-  --panel: #3e2d26;
+  --highlight-color: #3b2e29;
+  --panel: #2c231f;
   --chart-grid: var(--fg-color);
   --chart-axis: var(--fg-color);
   --chart-bh: var(--fg-color);
