@@ -93,14 +93,14 @@ body.solarized-light {
 }
 
 body.kiwi-light {
-  --bg-color: #e8f5e9;
-  --fg-color: #0e1a0e;
-  --table-bg: #c8e6c9;
-  --header-bg: #a5d6a7;
-  --border-color: #81c784;
+  --bg-color: #ebf2ec;
+  --fg-color: #111711;
+  --table-bg: #d0ded0;
+  --header-bg: #b1cab2;
+  --border-color: #92b594;
   --hover-bg: color-mix(in srgb, var(--bg-color) 80%, black 20%);
-  --highlight-color: #a5d6a7;
-  --panel: #c8e6c9;
+  --highlight-color: #b1cab2;
+  --panel: #d0ded0;
   --chart-grid: var(--fg-color);
   --chart-axis: var(--fg-color);
   --chart-bh: var(--fg-color);
@@ -111,14 +111,14 @@ body.kiwi-light {
 }
 
 body.kiwi-dark {
-  --bg-color: #0d2f10;
-  --fg-color: #d5f0d7;
-  --table-bg: #184d1c;
-  --header-bg: #1f5c23;
-  --border-color: #2e7d32;
+  --bg-color: #152717;
+  --fg-color: #dce9dd;
+  --table-bg: #254027;
+  --header-bg: #2e4d30;
+  --border-color: #426944;
   --hover-bg: color-mix(in srgb, var(--bg-color) 80%, white 20%);
-  --highlight-color: #1f5c23;
-  --panel: #184d1c;
+  --highlight-color: #2e4d30;
+  --panel: #254027;
   --chart-grid: var(--fg-color);
   --chart-axis: var(--fg-color);
   --chart-bh: var(--fg-color);
@@ -129,14 +129,14 @@ body.kiwi-dark {
 }
 
 body.oil {
-  --bg-color: hsl(180, 100%, 4.3%);
-  --fg-color: hsl(180, 100%, 89%);
-  --table-bg: hsl(180, 100%, 9%);
-  --header-bg: hsl(180, 100%, 14%);
-  --border-color: hsl(180, 50%, 30%);
+  --bg-color: hsl(180, 50%, 4.3%);
+  --fg-color: hsl(180, 50%, 89%);
+  --table-bg: hsl(180, 50%, 9%);
+  --header-bg: hsl(180, 50%, 14%);
+  --border-color: hsl(180, 25%, 30%);
   --hover-bg: color-mix(in srgb, var(--bg-color) 80%, white 20%);
-  --highlight-color: hsl(180, 100%, 20%);
-  --panel: hsl(180, 100%, 9%);
+  --highlight-color: hsl(180, 50%, 20%);
+  --panel: hsl(180, 50%, 9%);
   --chart-grid: var(--fg-color);
   --chart-axis: var(--fg-color);
   --chart-bh: var(--fg-color);
@@ -560,11 +560,11 @@ button, input, select, textarea {
 }
 
 /* Buttons */
-.control-btn, .percent-toggle {
-  /* Kept legacy name just in case, but prefer control-btn */
+.control-btn, .percent-toggle, .btn, .btn-sm {
+  /* Kept legacy names just in case, but prefer control-btn */
   height: 40px;
   min-width: 40px;
-  font-size: 16px;
+  font-size: 21px;
   font-weight: 700;
   line-height: 1;
   padding: 0 12px;
@@ -580,7 +580,7 @@ button, input, select, textarea {
   white-space: nowrap;
 }
 
-.control-btn:hover, .percent-toggle:hover {
+.control-btn:hover, .percent-toggle:hover, .btn:hover, .btn-sm:hover {
   background-color: var(--hover-bg);
   border-color: var(--fg-color);
 }
@@ -588,7 +588,11 @@ button, input, select, textarea {
 .control-btn:active,
 .percent-toggle:active,
 .control-btn.active,
-.percent-toggle.active {
+.percent-toggle.active,
+.btn:active,
+.btn-sm:active,
+.btn.active,
+.btn-sm.active {
   background-color: var(--highlight-color);
   color: #fff;
 }
@@ -1116,4 +1120,17 @@ body.warm-sand-dark {
 .grid-table tfoot td:first-child {
   text-align: left !important;
   font-weight: bold !important;
+}
+
+/* Floating aggregate footer rows: keep the last two rows pinned to the
+   viewport bottom while the table body scrolls behind them. */
+.grid-table tfoot tr:nth-last-child(-n + 2) td {
+  position: sticky;
+  bottom: 0;
+  z-index: 14;
+  background-color: var(--accent, var(--header-bg));
+}
+
+.grid-table tfoot tr:nth-last-child(2) td {
+  bottom: var(--ms-tfoot-row-height, 35px);
 }

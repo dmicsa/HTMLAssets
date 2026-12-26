@@ -2,7 +2,7 @@
 // (c)2025 Dan Micsa
 
 // --- Palettes ---
-var allPalettes = {
+const allPalettes = {
     "GoogleSheet": [14711667, 16643811, 6601611],
     "GoogleSheet2": [14711667, 16777215, 6601611],
     "RG": ["oklch(0.75 0.2 25)", 16643811, "oklch(0.75 0.2 143)"],
@@ -30,8 +30,8 @@ var allPalettes = {
     "Vanimo": [4456788, 3887755, 2199948, 6211938, 16639781]
 };
 
-var currentPaletteName = "GoogleSheet";
-var paletteColors = allPalettes[currentPaletteName];
+let currentPaletteName = "GoogleSheet";
+let paletteColors = allPalettes[currentPaletteName];
 
 // --- Helpers ---
 // Parse OKLCH string like "oklch(0.5 0.2 25)" to RGB array
@@ -175,8 +175,8 @@ function getPaletteColor(value, minVal = -1, maxVal = 1, reverse = false) {
 
     // Interpolate in OKLCH space
     // Handle hue interpolation (circular, take shortest path)
-    let h1 = oklch1.h;
-    let h2 = oklch2.h;
+    const h1 = oklch1.h;
+    const h2 = oklch2.h;
     let dh = h2 - h1;
     if (dh > Math.PI) dh -= 2 * Math.PI;
     if (dh < -Math.PI) dh += 2 * Math.PI;
@@ -301,7 +301,7 @@ function refreshMetaChips(root = document) {
     });
 }
 
-var headerTooltipMap = {
+const headerTooltipMap = {
     "Ix": "Index",
     "Universe Ix": "Universe Index",
     "Raw Count": "Raw Component Count",
@@ -379,7 +379,7 @@ function applyHeaderTooltips(root = document) {
 }
 
 function ensureHeaderTooltipObserver() {
-    if (window.__msHeaderTooltipObserver || !document.body || typeof MutationObserver === "undefined") return;
+    if (globalThis.__msHeaderTooltipObserver || !document.body || typeof MutationObserver === "undefined") return;
 
     let queued = false;
     const refresh = () => {
@@ -394,7 +394,7 @@ function ensureHeaderTooltipObserver() {
     });
 
     observer.observe(document.body, { childList: true, subtree: true, characterData: true });
-    window.__msHeaderTooltipObserver = observer;
+    globalThis.__msHeaderTooltipObserver = observer;
 }
 
 // --- UI Logic ---
@@ -438,7 +438,7 @@ function initDropdown() {
 }
 
 function ensurePaletteDismissHandler() {
-    if (window.__msPaletteDismissHandlerBound || typeof document === "undefined") return;
+    if (globalThis.__msPaletteDismissHandlerBound || typeof document === "undefined") return;
 
     document.addEventListener("click", (event) => {
         const dropdown = document.querySelector(".palette-dropdown");
@@ -448,17 +448,17 @@ function ensurePaletteDismissHandler() {
         }
     });
 
-    window.__msPaletteDismissHandlerBound = true;
+    globalThis.__msPaletteDismissHandlerBound = true;
 }
 
 function setPalette(name) {
     currentPaletteName = name;
     paletteColors = allPalettes[name];
-    try { localStorage.setItem('ms_palette', name); } catch(e) {}
+    try { localStorage.setItem('ms_palette', name); } catch(_e) { /* ignore */ }
     
     initDropdown(); 
-    if (typeof window.onPaletteChange === 'function') window.onPaletteChange();
-    else if (typeof window.onThemeChange === 'function') window.onThemeChange();
+    if (typeof globalThis.onPaletteChange === 'function') globalThis.onPaletteChange();
+    else if (typeof globalThis.onThemeChange === 'function') globalThis.onThemeChange();
     else if (typeof renderTable === 'function') renderTable();
     else refreshMetaChips(document);
 }
@@ -522,12 +522,13 @@ function setTheme(theme) {
         document.body.className = theme;
         localStorage.setItem('ms_theme', theme);
         localStorage.setItem('masterSummaryTheme', theme); // legacy support
-        if (typeof window.onThemeChange === 'function') window.onThemeChange();
+        if (typeof globalThis.onThemeChange === 'function') globalThis.onThemeChange();
         else if (typeof renderTable === 'function') renderTable();
         else refreshMetaChips(document);
-    } catch(e) {}
+    } catch(_e) { /* ignore */ }
 }
 
+// deno-lint-ignore no-unused-vars
 function initStandard() {
     // 1. Theme
     const savedTheme = localStorage.getItem('masterSummaryTheme') || localStorage.getItem('ms_theme') || 'solarized-light';
@@ -611,6 +612,7 @@ function initDragToScroll() {
 */
 // --- End Drag to Scroll ---
 
+// deno-lint-ignore no-unused-vars
 function updateTableColors() {
     const table = document.getElementById('summaryTable');
     if (!table) return;
@@ -644,7 +646,7 @@ function updateTableColors() {
                     const val = parseFloat(cell.getAttribute('data-val'));
                     if (!isNaN(val)) {
                         // Clamp value to min/max range for consistent coloring
-                        let clampedVal = Math.max(f.min, Math.min(f.max, Math.abs(val)));
+                        const clampedVal = Math.max(f.min, Math.min(f.max, Math.abs(val)));
                         
                         const rgb = getPaletteColor(clampedVal, f.min, f.max, f.reverse);
                         applyBackgroundWithContrast(cell, rgb);
@@ -670,10 +672,10 @@ function copyTableToClipboard(button) {
     const defaultIcon = getCopyButtonIconMarkup();
     const successIcon = getCopySuccessIconMarkup();
     
-    let text = [];
+    const text = [];
     const rows = table.querySelectorAll('tr');
     rows.forEach(row => {
-        let rowText = [];
+        const rowText = [];
         row.querySelectorAll('th, td').forEach(cell => {
             let val = cell.innerText.trim();
             // Optional: fallback to data-val or data-metric if innerText is missing
@@ -752,14 +754,14 @@ function inferTableDescription(table) {
 function ensureTableChrome(root = document) {
     if (!root || typeof root.querySelectorAll !== 'function') return;
 
-    if (typeof window.__msTableCounter !== 'number') window.__msTableCounter = 0;
+    if (typeof globalThis.__msTableCounter !== 'number') globalThis.__msTableCounter = 0;
 
     root.querySelectorAll('table').forEach((table) => {
         if (table.getAttribute('data-no-table-chrome') === '1') return;
 
         if (!table.id) {
-            window.__msTableCounter += 1;
-            table.id = `ms-table-${window.__msTableCounter}`;
+            globalThis.__msTableCounter += 1;
+            table.id = `ms-table-${globalThis.__msTableCounter}`;
         }
 
         let bar = table.previousElementSibling;
@@ -956,6 +958,33 @@ function addTableAggregates(table) {
             }
         }
     });
+
+    syncAggregateFooterStickyHeight(table);
+    watchAggregateFooterTable(table);
+}
+
+function syncAggregateFooterStickyHeight(table) {
+    if (!table || !table.tFoot || table.tFoot.rows.length < 2) {
+        if (table) table.style.removeProperty('--ms-tfoot-row-height');
+        return;
+    }
+    const lastRow = table.tFoot.rows[table.tFoot.rows.length - 1];
+    const height = lastRow.getBoundingClientRect().height;
+    if (height > 0) {
+        table.style.setProperty('--ms-tfoot-row-height', `${height}px`);
+    }
+}
+
+function watchAggregateFooterTable(table) {
+    if (typeof ResizeObserver === 'undefined') return;
+    if (!globalThis.__msFooterResizeObserver) {
+        globalThis.__msFooterResizeObserver = new ResizeObserver(entries => {
+            for (const entry of entries) {
+                syncAggregateFooterStickyHeight(entry.target);
+            }
+        });
+    }
+    globalThis.__msFooterResizeObserver.observe(table);
 }
 
 // Re-format tfoot when the % toggle changes body cell display format
@@ -983,6 +1012,7 @@ function refreshAggregateFormatting(table) {
             td.setAttribute('data-col-format', newFormats[c]);
         }
     });
+    syncAggregateFooterStickyHeight(table);
 }
 
 function applyAllTableAggregates() {
@@ -994,6 +1024,7 @@ function applyStandardTableChrome() {
 }
 
 // Call after the % toggle fires to re-format all aggregate footers
+// deno-lint-ignore no-unused-vars
 function refreshAllAggregateFormatting() {
     document.querySelectorAll('.grid-table').forEach(t => refreshAggregateFormatting(t));
 }
