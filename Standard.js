@@ -393,6 +393,30 @@ function applyHeaderTooltips(root = document) {
     });
 }
 
+function syncStickyReportHeaderHeight() {
+    const header = document.querySelector('.report-header');
+    if (!header) {
+        document.documentElement.style.removeProperty('--ms-report-header-height');
+        return;
+    }
+    document.documentElement.style.setProperty('--ms-report-header-height', `${Math.ceil(header.getBoundingClientRect().height)}px`);
+}
+
+function ensureStickyReportHeaderMetrics() {
+    syncStickyReportHeaderHeight();
+    if (!globalThis.__msReportHeaderMetricsBound) {
+        globalThis.__msReportHeaderMetricsBound = true;
+        globalThis.addEventListener('resize', syncStickyReportHeaderHeight);
+    }
+    if (typeof ResizeObserver === 'undefined') return;
+    if (!globalThis.__msReportHeaderResizeObserver) {
+        globalThis.__msReportHeaderResizeObserver = new ResizeObserver(() => syncStickyReportHeaderHeight());
+    }
+    document.querySelectorAll('.report-header').forEach(header => {
+        globalThis.__msReportHeaderResizeObserver.observe(header);
+    });
+}
+
 function ensureHeaderTooltipObserver() {
     if (globalThis.__msHeaderTooltipObserver || !document.body || typeof MutationObserver === "undefined") return;
 
@@ -569,6 +593,7 @@ function initStandard() {
     applyHeaderTooltips(document);
     ensureHeaderTooltipObserver();
     applyStandardTableChrome();
+    ensureStickyReportHeaderMetrics();
     applyAllTableAggregates();
     ensureAggregateFormattingObserver();
     
