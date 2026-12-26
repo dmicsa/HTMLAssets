@@ -220,10 +220,12 @@ function applyBackgroundWithContrast(element, color, fallback = "inherit") {
     element.style.backgroundColor = color;
     if (!color || color === "transparent") {
         element.style.color = fallback;
+        refreshAggregateFooterPaletteIfBodyCell(element);
         return;
     }
 
     element.style.color = getContrastColorForCss(color, fallback);
+    refreshAggregateFooterPaletteIfBodyCell(element);
 }
 
 function escapeHtml(value) {
@@ -461,6 +463,7 @@ function setPalette(name) {
     else if (typeof globalThis.onThemeChange === 'function') globalThis.onThemeChange();
     else if (typeof renderTable === 'function') renderTable();
     else refreshMetaChips(document);
+    scheduleAggregateFooterPaletteSync();
 }
 
 function ensureThemeOptions(themeSelect) {
@@ -862,7 +865,7 @@ function parseStrictNumber(raw) {
     let text = String(raw).trim();
     if (!text || text.toLowerCase() === 'null' || text.toLowerCase() === 'nan') return null;
 
-    text = text.replace(/,/g, '');
+    text = text.replace(/,/g, '').replace(/^\+/, '');
     const pctMatch = text.match(/^(-?(?:\d+\.\d+|\d+|\.\d+))%$/);
     if (pctMatch) {
         const n = Number(pctMatch[1]);
@@ -961,6 +964,7 @@ function addTableAggregates(table) {
 
     syncAggregateFooterStickyHeight(table);
     watchAggregateFooterTable(table);
+    colorAggregateFooterRows(table);
 }
 
 function syncAggregateFooterStickyHeight(table) {
@@ -985,6 +989,163 @@ function watchAggregateFooterTable(table) {
         });
     }
     globalThis.__msFooterResizeObserver.observe(table);
+}
+
+let aggregateFooterPaletteQueued = false;
+let paletteLookupCache = null;
+
+function parseRgbColor(color) {
+    const match = String(color || "").match(/rgba?\(\s*(\d+(?:\.\d+)?)[,\s]+(\d+(?:\.\d+)?)[,\s]+(\d+(?:\.\d+)?)(?:[,\s/]+([\d.]+))?\s*\)/i);
+    if (!match) return null;
+    return {
+        r: Number(match[1]),
+        g: Number(match[2]),
+        b: Number(match[3]),
+        a: match[4] === undefined ? 1 : Number(match[4]),
+    };
+}
+
+function rgbToOklabArray(color) {
+    const rgb = parseRgbColor(color);
+    if (!rgb) return null;
+    const { L, C, h } = rgbToOKLCH(rgb.r, rgb.g, rgb.b);
+    return [L, C * Math.cos(h), C * Math.sin(h)];
+}
+
+function getPaletteLookup() {
+    if (paletteLookupCache && paletteLookupCache.palette === paletteColors) {
+        return paletteLookupCache.entries;
+    }
+    const entries = [];
+    const steps = 256;
+    for (let i = 0; i <= steps; i++) {
+        const t = i / steps;
+        const lab = rgbToOklabArray(getPaletteColor(t, 0, 1, false));
+        if (lab) entries.push({ t, lab });
+    }
+    paletteLookupCache = { palette: paletteColors, entries };
+    return entries;
+}
+
+function invertPaletteColor(color, lookup) {
+    const lab = rgbToOklabArray(color);
+    if (!lab) return null;
+    let bestT = null;
+    let bestDist = Infinity;
+    for (const entry of lookup) {
+        const dl = entry.lab[0] - lab[0];
+        const da = entry.lab[1] - lab[1];
+        const db = entry.lab[2] - lab[2];
+        const dist = dl * dl + da * da + db * db;
+        if (dist < bestDist) {
+            bestDist = dist;
+            bestT = entry.t;
+            if (dist === 0) break;
+        }
+    }
+    return bestDist === Infinity ? null : { t: bestT, dist: Math.sqrt(bestDist) };
+}
+
+function buildColumnPaletteModel(values, ts) {
+    let count = 0;
+    let sumValue = 0;
+    let sumT = 0;
+    for (let i = 0; i < values.length; i++) {
+        if (ts[i] > 0.02 && ts[i] < 0.98) {
+            count += 1;
+            sumValue += values[i];
+            sumT += ts[i];
+        }
+    }
+    if (count >= 2) {
+        const meanValue = sumValue / count;
+        const meanT = sumT / count;
+        let covariance = 0;
+        let variance = 0;
+        for (let i = 0; i < values.length; i++) {
+            if (ts[i] <= 0.02 || ts[i] >= 0.98) continue;
+            const dv = values[i] - meanValue;
+            covariance += dv * (ts[i] - meanT);
+            variance += dv * dv;
+        }
+        if (variance > 1e-18) {
+            const slope = covariance / variance;
+            const intercept = meanT - slope * meanValue;
+            return value => Math.max(0, Math.min(1, slope * value + intercept));
+        }
+    }
+    return value => {
+        let best = 0;
+        let bestDelta = Infinity;
+        for (let i = 0; i < values.length; i++) {
+            const delta = Math.abs(values[i] - value);
+            if (delta < bestDelta) {
+                bestDelta = delta;
+                best = i;
+            }
+        }
+        return ts[best];
+    };
+}
+
+function colorAggregateFooterRows(table) {
+    if (!table || !table.tFoot || !table.tFoot.rows.length || !table.tBodies.length) return;
+    const bodyRows = Array.from(table.tBodies[0].rows);
+    if (!bodyRows.length) return;
+    const numCols = bodyRows[0].cells.length;
+    const lookup = getPaletteLookup();
+
+    for (let c = 0; c < numCols; c++) {
+        const values = [];
+        const ts = [];
+        let numericCells = 0;
+        for (const row of bodyRows) {
+            const cell = row.cells[c];
+            if (!cell) continue;
+            const raw = cell.getAttribute('data-metric') ?? cell.getAttribute('data-val') ?? cell.textContent.trim();
+            const value = parseStrictNumber(raw);
+            if (value === null) continue;
+            numericCells += 1;
+            const bg = getComputedStyle(cell).backgroundColor;
+            const rgb = parseRgbColor(bg);
+            if (!rgb || rgb.a === 0) continue;
+            const inverted = invertPaletteColor(bg, lookup);
+            if (inverted && inverted.dist <= 0.03) {
+                values.push(value);
+                ts.push(inverted.t);
+            }
+        }
+        if (!values.length || values.length < numericCells * 0.5) continue;
+        const predict = buildColumnPaletteModel(values, ts);
+        for (const footRow of Array.from(table.tFoot.rows)) {
+            const cell = footRow.cells[c];
+            if (!cell) continue;
+            const metric = parseFloat(cell.getAttribute('data-metric'));
+            if (!Number.isFinite(metric)) continue;
+            const color = getPaletteColor(predict(metric), 0, 1, false);
+            applyBackgroundWithContrast(cell, color);
+        }
+    }
+}
+
+function scheduleAggregateFooterPaletteSync() {
+    if (aggregateFooterPaletteQueued) return;
+    aggregateFooterPaletteQueued = true;
+    const run = () => {
+        aggregateFooterPaletteQueued = false;
+        document.querySelectorAll('.grid-table').forEach(table => colorAggregateFooterRows(table));
+    };
+    if (typeof queueMicrotask === 'function') queueMicrotask(run);
+    else Promise.resolve().then(run);
+}
+
+function refreshAggregateFooterPaletteIfBodyCell(element) {
+    if (!element || typeof element.closest !== 'function') return;
+    const row = element.closest('tbody > tr');
+    if (!row) return;
+    const table = row.closest('table.grid-table');
+    if (!table || !table.tFoot || !table.tFoot.rows.length) return;
+    scheduleAggregateFooterPaletteSync();
 }
 
 // Re-format tfoot when the % toggle changes body cell display format
@@ -1013,6 +1174,7 @@ function refreshAggregateFormatting(table) {
         }
     });
     syncAggregateFooterStickyHeight(table);
+    colorAggregateFooterRows(table);
 }
 
 function applyAllTableAggregates() {
