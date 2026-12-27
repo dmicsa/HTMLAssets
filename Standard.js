@@ -275,8 +275,8 @@ function getMetaChipColors(value, kind = "meta") {
 
     const seed = `${kind}:${text.toLowerCase()}`;
     const hue = Math.abs(hashText(seed)) % 360;
-    const chroma = kind === "category" ? 0.10 : 0.07;
-    const lightTone = `oklch(0.92 ${chroma} ${hue})`;
+    const chroma = kind === "category" ? 0.08 : 0.06;
+    const lightTone = `oklch(0.96 ${chroma} ${hue})`;
     const darkTone = `oklch(0.28 ${chroma} ${hue})`;
     const borderTone = `oklch(${isLightTheme() ? "0.70" : "0.56"} ${chroma} ${hue})`;
 
