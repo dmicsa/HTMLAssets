@@ -505,6 +505,74 @@ function setPalette(name) {
     scheduleAggregateFooterPaletteSync();
 }
 
+const REPORT_FONTS = [
+    { name: "JetBrains Mono", stack: '"JetBrains Mono", "Cascadia Mono", Consolas, monospace' },
+    { name: "Cascadia Code", stack: '"Cascadia Code", "Cascadia Mono", Consolas, monospace' },
+    { name: "Cascadia Mono", stack: '"Cascadia Mono", Consolas, monospace' },
+    { name: "Consolas", stack: 'Consolas, "Courier New", monospace' },
+    { name: "Courier New", stack: '"Courier New", Courier, monospace' },
+    { name: "Fira Code", stack: '"Fira Code", Consolas, monospace' },
+    { name: "Source Code Pro", stack: '"Source Code Pro", "Cascadia Mono", Consolas, monospace' },
+    { name: "Lucida Console", stack: '"Lucida Console", Monaco, monospace' },
+    { name: "Roboto Mono", stack: '"Roboto Mono", Consolas, monospace' },
+    { name: "Segoe UI", stack: '"Segoe UI", Tahoma, Geneva, Verdana, sans-serif' },
+    { name: "Arial", stack: 'Arial, Helvetica, sans-serif' },
+    { name: "Calibri", stack: 'Calibri, Candara, Segoe, sans-serif' },
+    { name: "Cambria", stack: 'Cambria, Georgia, "Times New Roman", serif' },
+    { name: "Georgia", stack: 'Georgia, "Times New Roman", serif' },
+    { name: "Tahoma", stack: 'Tahoma, Geneva, Verdana, sans-serif' },
+    { name: "Times New Roman", stack: '"Times New Roman", Times, serif' },
+    { name: "Trebuchet MS", stack: '"Trebuchet MS", Helvetica, sans-serif' },
+    { name: "Verdana", stack: 'Verdana, Geneva, sans-serif' },
+    { name: "Roboto", stack: 'Roboto, "Segoe UI", Arial, sans-serif' },
+    { name: "System UI", stack: 'system-ui, -apple-system, "Segoe UI", sans-serif' },
+];
+
+function savedReportFontName() {
+    const saved = localStorage.getItem('ms_font');
+    return REPORT_FONTS.some(font => font.name === saved) ? saved : REPORT_FONTS[0].name;
+}
+
+function applyReportFont(name) {
+    const font = REPORT_FONTS.find(item => item.name === name) || REPORT_FONTS[0];
+    document.documentElement.style.setProperty('--report-font', font.stack);
+    return font.name;
+}
+
+function setReportFont(name) {
+    const applied = applyReportFont(name);
+    try { localStorage.setItem('ms_font', applied); } catch(_e) { /* ignore */ }
+    const select = document.getElementById('fontSelect');
+    if (select && select.value !== applied) select.value = applied;
+    document.querySelectorAll('.grid-table').forEach(table => {
+        if (typeof syncAggregateFooterStickyHeight === 'function') syncAggregateFooterStickyHeight(table);
+    });
+}
+
+function ensureReportFontSelect() {
+    const saved = savedReportFontName();
+    document.querySelectorAll('.report-header').forEach(header => {
+        const group = header.querySelector('.controls-group, .controls') || header;
+        if (group.querySelector('#fontSelect')) return;
+        const select = document.createElement('select');
+        select.id = 'fontSelect';
+        select.title = 'Select Font';
+        select.setAttribute('aria-label', 'Select Font');
+        select.style.width = '200px';
+        REPORT_FONTS.forEach(font => {
+            const option = document.createElement('option');
+            option.value = font.name;
+            option.textContent = font.name;
+            select.appendChild(option);
+        });
+        select.value = saved;
+        select.addEventListener('change', () => setReportFont(select.value));
+        const themeSelect = group.querySelector('#themeSelect');
+        if (themeSelect) group.insertBefore(select, themeSelect);
+        else group.appendChild(select);
+    });
+}
+
 function ensureThemeOptions(themeSelect) {
     if (!themeSelect) return;
 
@@ -572,6 +640,9 @@ function setTheme(theme) {
 
 // deno-lint-ignore no-unused-vars
 function initStandard() {
+    ensureReportFontSelect();
+    applyReportFont(savedReportFontName());
+
     // 1. Theme
     const savedTheme = localStorage.getItem('masterSummaryTheme') || localStorage.getItem('ms_theme') || 'solarized-light';
     const themeSelect = document.getElementById('themeSelect');

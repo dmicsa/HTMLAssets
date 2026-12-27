@@ -18,7 +18,7 @@
 }
 
 body {
-  font-family: "JetBrains Mono", "Cascadia Mono", Consolas, monospace !important;
+  font-family: var(--report-font, "JetBrains Mono", "Cascadia Mono", Consolas, monospace) !important;
   background-color: var(--bg-color);
   color: var(--fg-color);
   margin: 20px;
