@@ -262,7 +262,9 @@ function hashText(value) {
 
 function isLightTheme() {
     const className = (document.body && document.body.className) ? document.body.className : "";
-    return className.includes("light");
+    const classes = className.split(/\s+/).filter(Boolean);
+    if (!classes.length) return true;
+    return !classes.some(name => name === "dark" || name === "oil" || name === "rust-brown" || name.endsWith("-dark"));
 }
 
 function getMetaChipColors(value, kind = "meta") {
@@ -564,7 +566,7 @@ function setTheme(theme) {
         localStorage.setItem('masterSummaryTheme', theme); // legacy support
         if (typeof globalThis.onThemeChange === 'function') globalThis.onThemeChange();
         else if (typeof renderTable === 'function') renderTable();
-        else refreshMetaChips(document);
+        refreshMetaChips(document);
     } catch(_e) { /* ignore */ }
 }
 
