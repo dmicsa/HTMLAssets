@@ -169,7 +169,7 @@ body.rust-brown {
   border-collapse: collapse;
   width: fit-content !important;
   max-width: fit-content !important;
-  table-layout: fixed;
+  table-layout: auto;
   font-size: 18px;
   margin-bottom: 30px;
   margin-left: auto;
@@ -191,7 +191,11 @@ body.rust-brown {
   text-overflow: ellipsis;
 }
 
-.grid-table th {
+.grid-table thead th,
+.grid-table thead th[class] {
+  width: auto !important;
+  min-width: 0 !important;
+  max-width: none !important;
   overflow: visible;
   text-overflow: clip;
   white-space: nowrap;
@@ -329,7 +333,7 @@ th.sort-desc::after {
 /* Limit width for specific large tables (User Request) */
 #summaryTable, #timerTable {
   width: fit-content;
-  table-layout: fixed;
+  table-layout: auto;
   margin: 0 auto;
 }
 
