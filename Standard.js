@@ -512,6 +512,7 @@ const REPORT_FONTS = [
     { name: "Consolas", stack: 'Consolas, "Courier New", monospace' },
     { name: "Courier New", stack: '"Courier New", Courier, monospace' },
     { name: "Fira Code", stack: '"Fira Code", Consolas, monospace' },
+    { name: "Hack", stack: 'Hack, "Cascadia Mono", Consolas, monospace' },
     { name: "Source Code Pro", stack: '"Source Code Pro", "Cascadia Mono", Consolas, monospace' },
     { name: "Lucida Console", stack: '"Lucida Console", Monaco, monospace' },
     { name: "Roboto Mono", stack: '"Roboto Mono", Consolas, monospace' },
@@ -567,11 +568,20 @@ function ensureReportFontSelect() {
         });
         select.value = saved;
         select.addEventListener('change', () => setReportFont(select.value));
+        group.appendChild(select);
+    });
+    orderReportHeaderControls();
+}
+
+function orderReportHeaderControls() {
+    document.querySelectorAll('.report-header').forEach(header => {
+        const group = header.querySelector('.controls-group, .controls') || header;
+        const fontSelect = group.querySelector('#fontSelect');
         const paletteDropdown = group.querySelector('.palette-dropdown');
         const themeSelect = group.querySelector('#themeSelect');
-        if (paletteDropdown) group.insertBefore(select, paletteDropdown);
-        else if (themeSelect) group.insertBefore(select, themeSelect);
-        else group.appendChild(select);
+        if (fontSelect) group.appendChild(fontSelect);
+        if (paletteDropdown) group.appendChild(paletteDropdown);
+        if (themeSelect) group.appendChild(themeSelect);
     });
 }
 
@@ -664,6 +674,7 @@ function initStandard() {
     
     // 3. Dropdown
     initDropdown();
+    orderReportHeaderControls();
     refreshMetaChips(document);
     applyHeaderTooltips(document);
     ensureHeaderTooltipObserver();
