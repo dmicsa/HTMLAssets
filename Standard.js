@@ -567,8 +567,10 @@ function ensureReportFontSelect() {
         });
         select.value = saved;
         select.addEventListener('change', () => setReportFont(select.value));
+        const paletteDropdown = group.querySelector('.palette-dropdown');
         const themeSelect = group.querySelector('#themeSelect');
-        if (themeSelect) group.insertBefore(select, themeSelect);
+        if (paletteDropdown) group.insertBefore(select, paletteDropdown);
+        else if (themeSelect) group.insertBefore(select, themeSelect);
         else group.appendChild(select);
     });
 }
