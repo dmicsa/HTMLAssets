@@ -194,9 +194,7 @@ body.rust-brown {
 .grid-table th {
   overflow: visible;
   text-overflow: clip;
-  white-space: normal;
-  overflow-wrap: anywhere;
-  line-height: 1.15;
+  white-space: nowrap;
 }
 
 /* Specific Column Styles */
