@@ -191,6 +191,14 @@ body.rust-brown {
   text-overflow: ellipsis;
 }
 
+.grid-table th {
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.15;
+}
+
 /* Specific Column Styles */
 
 /* Ix (Index): Compact 30px */
